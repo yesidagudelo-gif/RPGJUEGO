@@ -1,17 +1,28 @@
 package modelo;
 
 public class Personaje {
+    public enum EstadoAccion {
+        NORMAL,
+        ATK,
+        LOW,
+        LOW_ATK,
+        DEAD
+    }
+
     protected String nombre;
     private int nivel;
     protected int hp;
+    protected int maxHp;
     protected int estado;
     protected Elemento objeto;
     protected Arma arma;
+    private EstadoAccion estadoAccion = EstadoAccion.NORMAL;
 
     public Personaje(String nombre, int nivel, int hp, int estado, Elemento objeto, Arma arma) {
         this.nombre = nombre;
         this.nivel = nivel;
         this.hp = hp;
+        this.maxHp = hp;
         this.estado = estado;
         this.objeto = objeto;
         this.arma = arma;
@@ -37,8 +48,53 @@ public class Personaje {
         return this.hp;
     }
 
+    public int getMaxHp() {
+        return this.maxHp;
+    }
+
     public void setHp(int hp) {
         this.hp = hp;
+        if (this.hp <= 0) {
+            this.hp = 0;
+            this.estado = 0;
+            this.estadoAccion = EstadoAccion.DEAD;
+        } else if (this.hp < this.maxHp / 2) {
+            if (this.estadoAccion == EstadoAccion.ATK || this.estadoAccion == EstadoAccion.LOW_ATK) {
+                this.estadoAccion = EstadoAccion.LOW_ATK;
+            } else {
+                this.estadoAccion = EstadoAccion.LOW;
+            }
+        } else {
+            if (this.estadoAccion == EstadoAccion.ATK || this.estadoAccion == EstadoAccion.LOW_ATK) {
+                // keep ATK state until explicitly reset
+            } else {
+                this.estadoAccion = EstadoAccion.NORMAL;
+            }
+        }
+    }
+
+    public EstadoAccion getEstadoAccion() {
+        return this.estadoAccion;
+    }
+
+    public void setEstadoAccion(EstadoAccion estadoAccion) {
+        if (this.hp <= 0) {
+            this.estadoAccion = EstadoAccion.DEAD;
+        } else {
+            this.estadoAccion = estadoAccion;
+        }
+    }
+
+    public void actualizarEstadoBase() {
+        if (this.hp <= 0) {
+            this.estadoAccion = EstadoAccion.DEAD;
+            return;
+        }
+        if (this.hp < this.maxHp / 2) {
+            this.estadoAccion = EstadoAccion.LOW;
+        } else {
+            this.estadoAccion = EstadoAccion.NORMAL;
+        }
     }
 
     public int getEstado() {

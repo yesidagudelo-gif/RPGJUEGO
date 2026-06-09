@@ -17,7 +17,7 @@ import java.awt.image.BufferedImage;
 import java.io.File;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Scanner;
+import java.util.Map;
 
 public class main {
     public static void main(String[] args) {
@@ -33,23 +33,44 @@ class Game {
 
     private Personaje personaje1;
     private Personaje personaje2;
+    private SpritePersonaje sprite1;
+    private SpritePersonaje sprite2;
+
+    private Map<Personaje.EstadoAccion, BufferedImage> spritesHeroe;
+    private Map<Personaje.EstadoAccion, BufferedImage> spritesMago;
+    private Map<Personaje.EstadoAccion, BufferedImage> spritesGuerrero;
+    private Map<Personaje.EstadoAccion, BufferedImage> spritesPaladin;
 
     private JuegoPanel panel;
-    private boolean menuVisible = false;
-    private String mensaje = "Presiona M para abrir/cerrar el menú";
+    private boolean menuVisible = true;
+    private boolean inicialSeleccion = true;
+    private String mensaje = "Selecciona P1 con 1-4 y P2 con 5-8. 0 cierra el menú.";
+    private int ataqueTicks = 0;
+    private SpritePersonaje atacanteActivo;
+    private BufferedImage[] meleeVfx;
+    private BufferedImage[] magicVfx;
+
+    private boolean p1Up;
+    private boolean p1Down;
+    private boolean p1Left;
+    private boolean p1Right;
+    private boolean p2Up;
+    private boolean p2Down;
+    private boolean p2Left;
+    private boolean p2Right;
 
     public void start() {
         crearPersonajes();
-        BufferedImage spriteHeroe = cargarSprite("assets/personajes/heroe.png");
-        BufferedImage spriteMago = cargarSprite("assets/personajes/mago.png");
-        BufferedImage spriteGuerrero = cargarSprite("assets/personajes/guerrero.png");
-        BufferedImage spritePaladin = cargarSprite("assets/personajes/paladin.png");
+        spritesHeroe = cargarSpritesPersonaje(new Color(160, 160, 160));
+        spritesMago = cargarSpritesPersonaje(new Color(50, 130, 220));
+        spritesGuerrero = cargarSpritesPersonaje(new Color(200, 40, 40));
+        spritesPaladin = cargarSpritesPersonaje(new Color(220, 210, 70));
+
+        meleeVfx = cargarEfectos("assets/VFX/MELEE", 3);
+        magicVfx = cargarEfectos("assets/VFX/MAGIC", 2);
 
         panel = new JuegoPanel();
-        panel.agregarPersonaje(new SpritePersonaje(heroe, spriteHeroe, 100, 100));
-        panel.agregarPersonaje(new SpritePersonaje(mago, spriteMago, 300, 100));
-        panel.agregarPersonaje(new SpritePersonaje(guerrero, spriteGuerrero, 500, 100));
-        panel.agregarPersonaje(new SpritePersonaje(paladin, spritePaladin, 700, 100));
+        panel.setTickCallback(this::tick);
 
         panel.iniciar();
 
@@ -58,7 +79,6 @@ class Game {
         panel.setFocusable(true);
         panel.requestFocusInWindow();
 
-        seleccionarPersonajesIniciales();
         actualizarSeleccion();
 
         panel.addKeyListener(new KeyAdapter() {
@@ -75,7 +95,14 @@ class Game {
                     return;
                 }
 
-                manejarControles(e);
+                manejarTecla(e, true);
+            }
+
+            @Override
+            public void keyReleased(KeyEvent e) {
+                if (!menuVisible) {
+                    manejarTecla(e, false);
+                }
             }
         });
     }
@@ -87,34 +114,151 @@ class Game {
         paladin = new Paladin("Paladín Santo", 6, 110, 10, 10, 1, new Arma("Espada del Paladín", 30, 50), new Elemento("Escudo Sagrado", 30));
     }
 
-    private void seleccionarPersonajesIniciales() {
-        Scanner scanner = new Scanner(System.in);
-        System.out.println("Selecciona personaje 1:");
-        System.out.println("1 - Heroe");
-        System.out.println("2 - Mago");
-        System.out.println("3 - Guerrero");
-        System.out.println("4 - Paladín");
-        int p1 = scanner.nextInt();
-
-        System.out.println("Selecciona personaje 2:");
-        int p2 = scanner.nextInt();
-
-        personaje1 = obtenerPersonaje(p1);
-        personaje2 = obtenerPersonaje(p2);
-
-        if (personaje1 == null || personaje2 == null || personaje1 == personaje2) {
-            System.out.println("Selección inválida. Se utilizarán Heroe y Mago por defecto.");
-            personaje1 = heroe;
-            personaje2 = mago;
+    private void manejarTecla(KeyEvent e, boolean presionado) {
+        switch (e.getKeyCode()) {
+            case KeyEvent.VK_W:
+                p1Up = presionado;
+                break;
+            case KeyEvent.VK_S:
+                p1Down = presionado;
+                break;
+            case KeyEvent.VK_A:
+                p1Left = presionado;
+                break;
+            case KeyEvent.VK_D:
+                p1Right = presionado;
+                break;
+            case KeyEvent.VK_UP:
+                p2Up = presionado;
+                break;
+            case KeyEvent.VK_DOWN:
+                p2Down = presionado;
+                break;
+            case KeyEvent.VK_LEFT:
+                p2Left = presionado;
+                break;
+            case KeyEvent.VK_RIGHT:
+                p2Right = presionado;
+                break;
+            case KeyEvent.VK_F:
+                if (presionado) {
+                    SpritePersonaje sprite1 = panel.getSpritePorPersonaje(personaje1);
+                    realizarAtaque(sprite1, false);
+                }
+                break;
+            case KeyEvent.VK_G:
+                if (presionado) {
+                    SpritePersonaje sprite1 = panel.getSpritePorPersonaje(personaje1);
+                    realizarAtaque(sprite1, true);
+                }
+                break;
+            case KeyEvent.VK_NUMPAD1:
+                if (presionado) {
+                    SpritePersonaje sprite2 = panel.getSpritePorPersonaje(personaje2);
+                    realizarAtaque(sprite2, false);
+                }
+                break;
+            case KeyEvent.VK_NUMPAD2:
+                if (presionado) {
+                    SpritePersonaje sprite2 = panel.getSpritePorPersonaje(personaje2);
+                    realizarAtaque(sprite2, true);
+                }
+                break;
         }
+    }
 
-        scanner.close();
+    private void tick() {
+        actualizarMovimiento();
+        if (ataqueTicks > 0) {
+            ataqueTicks--;
+            if (ataqueTicks == 0) {
+                if (atacanteActivo != null) {
+                    atacanteActivo.getPersonaje().actualizarEstadoBase();
+                    atacanteActivo = null;
+                }
+                panel.clearAttackRect();
+            }
+        }
+    }
+
+    private void actualizarMovimiento() {
+        SpritePersonaje sprite1 = panel.getSpritePorPersonaje(personaje1);
+        SpritePersonaje sprite2 = panel.getSpritePorPersonaje(personaje2);
+
+        if (sprite1 != null) {
+            sprite1.updateMovement(getAxis(p1Left, p1Right), getAxis(p1Up, p1Down));
+        }
+        if (sprite2 != null) {
+            sprite2.updateMovement(getAxis(p2Left, p2Right), getAxis(p2Up, p2Down));
+        }
+    }
+
+    private float getAxis(boolean negative, boolean positive) {
+        if (negative == positive) {
+            return 0f;
+        }
+        return negative ? -1f : 1f;
+    }
+
+    private Map<Personaje.EstadoAccion, BufferedImage> cargarSpritesPersonaje(Color color) {
+        Map<Personaje.EstadoAccion, BufferedImage> sprites = new java.util.EnumMap<>(Personaje.EstadoAccion.class);
+        sprites.put(Personaje.EstadoAccion.NORMAL, recolorSprite(cargarSprite("assets/personajes/PJBASE.png"), color));
+        sprites.put(Personaje.EstadoAccion.ATK, recolorSprite(cargarSprite("assets/personajes/PJATK.png"), color));
+        sprites.put(Personaje.EstadoAccion.LOW, recolorSprite(cargarSprite("assets/personajes/PJLOW.png"), color));
+        sprites.put(Personaje.EstadoAccion.LOW_ATK, recolorSprite(cargarSprite("assets/personajes/PJLOWATK.png"), color));
+        sprites.put(Personaje.EstadoAccion.DEAD, recolorSprite(cargarSprite("assets/personajes/PJDEAD.png"), color));
+        return sprites;
+    }
+
+    private BufferedImage recolorSprite(BufferedImage base, Color tint) {
+        BufferedImage resultado = new BufferedImage(base.getWidth(), base.getHeight(), BufferedImage.TYPE_INT_ARGB);
+        for (int x = 0; x < base.getWidth(); x++) {
+            for (int y = 0; y < base.getHeight(); y++) {
+                int pixel = base.getRGB(x, y);
+                int alpha = (pixel >> 24) & 0xff;
+                if (alpha == 0) {
+                    resultado.setRGB(x, y, pixel);
+                    continue;
+                }
+                int red = (pixel >> 16) & 0xff;
+                int green = (pixel >> 8) & 0xff;
+                int blue = pixel & 0xff;
+                int brillo = (red + green + blue) / 3;
+                if (brillo < 64) {
+                    resultado.setRGB(x, y, new Color(0, 0, 0, alpha).getRGB());
+                } else {
+                    float factor = brillo / 255f;
+                    int nr = Math.min(255, Math.max(0, (int) (tint.getRed() * factor)));
+                    int ng = Math.min(255, Math.max(0, (int) (tint.getGreen() * factor)));
+                    int nb = Math.min(255, Math.max(0, (int) (tint.getBlue() * factor)));
+                    resultado.setRGB(x, y, new Color(nr, ng, nb, alpha).getRGB());
+                }
+            }
+        }
+        return resultado;
+    }
+
+    private BufferedImage[] cargarEfectos(String basePath, int count) {
+        BufferedImage[] frames = new BufferedImage[count];
+        for (int i = 0; i < count; i++) {
+            frames[i] = cargarSprite(basePath + (i + 1) + ".png");
+        }
+        return frames;
     }
 
     private void actualizarSeleccion() {
         panel.setPersonajesSeleccionados(personaje1, personaje2);
         panel.setMenuVisible(menuVisible, crearLineasMenu());
-        mensaje = "J1: WASD + F/G, J2: Flechas + Numpad1/2, M: menú";
+        if (personaje1 == null || personaje2 == null) {
+            mensaje = "Selecciona P1 con 1-4 y P2 con 5-8. 0 cierra el menú.";
+        } else {
+            mensaje = "J1: WASD + F/G, J2: Flechas + Numpad1/2, M: menú";
+            if (inicialSeleccion) {
+                inicialSeleccion = false;
+                menuVisible = false;
+                panel.setMenuVisible(false, null);
+            }
+        }
         panel.setMensaje(mensaje);
     }
 
@@ -138,10 +282,15 @@ class Game {
     private void manejarMenu(KeyEvent e) {
         switch (e.getKeyCode()) {
             case KeyEvent.VK_0:
-                menuVisible = false;
-                panel.setMenuVisible(false, null);
-                mensaje = "Menú cerrado.";
-                panel.setMensaje(mensaje);
+                if (personaje1 == null || personaje2 == null) {
+                    mensaje = "Debes seleccionar ambos personajes antes de cerrar el menú.";
+                    panel.setMensaje(mensaje);
+                } else {
+                    menuVisible = false;
+                    panel.setMenuVisible(false, null);
+                    mensaje = "Menú cerrado.";
+                    panel.setMensaje(mensaje);
+                }
                 break;
             case KeyEvent.VK_1:
             case KeyEvent.VK_2:
@@ -176,6 +325,12 @@ class Game {
                 mensaje = "No puedes seleccionar el mismo personaje para ambos.";
             } else {
                 personaje1 = nuevo;
+                if (sprite1 != null) {
+                    panel.getPersonajes().remove(sprite1);
+                }
+                Map<Personaje.EstadoAccion, BufferedImage> sprites = obtenerSpritesPersonaje(personaje1);
+                sprite1 = new SpritePersonaje(personaje1, sprites, 100, 400);
+                panel.agregarPersonaje(sprite1);
                 mensaje = "Jugador 1 ahora es " + personaje1.getNombre();
             }
         } else {
@@ -183,34 +338,74 @@ class Game {
                 mensaje = "No puedes seleccionar el mismo personaje para ambos.";
             } else {
                 personaje2 = nuevo;
+                if (sprite2 != null) {
+                    panel.getPersonajes().remove(sprite2);
+                }
+                Map<Personaje.EstadoAccion, BufferedImage> sprites = obtenerSpritesPersonaje(personaje2);
+                sprite2 = new SpritePersonaje(personaje2, sprites, 1000, 400);
+                panel.agregarPersonaje(sprite2);
                 mensaje = "Jugador 2 ahora es " + personaje2.getNombre();
             }
         }
         panel.setPersonajesSeleccionados(personaje1, personaje2);
-        panel.setMensaje(mensaje);
-        if (!menuVisible) {
-            menuVisible = true;
-            panel.setMenuVisible(true, crearLineasMenu());
-        }
+        actualizarSeleccion();
+    }
+
+    private Map<Personaje.EstadoAccion, BufferedImage> obtenerSpritesPersonaje(Personaje p) {
+        if (p == heroe) return spritesHeroe;
+        if (p == mago) return spritesMago;
+        if (p == guerrero) return spritesGuerrero;
+        if (p == paladin) return spritesPaladin;
+        return spritesHeroe;
     }
 
     private void manejarControles(KeyEvent e) {
+        if (personaje1 == null || personaje2 == null) {
+            mensaje = "Selecciona ambos personajes antes de jugar.";
+            panel.setMensaje(mensaje);
+            return;
+        }
+
         SpritePersonaje sprite1 = panel.getSpritePorPersonaje(personaje1);
         SpritePersonaje sprite2 = panel.getSpritePorPersonaje(personaje2);
 
         switch (e.getKeyCode()) {
-            case KeyEvent.VK_W: moverSprite(sprite1, 0, -5); break;
-            case KeyEvent.VK_S: moverSprite(sprite1, 0, 5); break;
-            case KeyEvent.VK_A: moverSprite(sprite1, -5, 0); break;
-            case KeyEvent.VK_D: moverSprite(sprite1, 5, 0); break;
-            case KeyEvent.VK_F: atacar(personaje1, personaje2, false); break;
-            case KeyEvent.VK_G: atacar(personaje1, personaje2, true); break;
-            case KeyEvent.VK_UP: moverSprite(sprite2, 0, -5); break;
-            case KeyEvent.VK_DOWN: moverSprite(sprite2, 0, 5); break;
-            case KeyEvent.VK_LEFT: moverSprite(sprite2, -5, 0); break;
-            case KeyEvent.VK_RIGHT: moverSprite(sprite2, 5, 0); break;
-            case KeyEvent.VK_NUMPAD1: atacar(personaje2, personaje1, false); break;
-            case KeyEvent.VK_NUMPAD2: atacar(personaje2, personaje1, true); break;
+            case KeyEvent.VK_W:
+                moverSprite(sprite1, 0, -5);
+                break;
+            case KeyEvent.VK_S:
+                moverSprite(sprite1, 0, 5);
+                break;
+            case KeyEvent.VK_A:
+                moverSprite(sprite1, -5, 0);
+                break;
+            case KeyEvent.VK_D:
+                moverSprite(sprite1, 5, 0);
+                break;
+            case KeyEvent.VK_F:
+                realizarAtaque(sprite1, false);
+                break;
+            case KeyEvent.VK_G:
+                realizarAtaque(sprite1, true);
+                break;
+            case KeyEvent.VK_UP:
+                moverSprite(sprite2, 0, -5);
+                break;
+            case KeyEvent.VK_DOWN:
+                moverSprite(sprite2, 0, 5);
+                break;
+            case KeyEvent.VK_LEFT:
+                moverSprite(sprite2, -5, 0);
+                break;
+            case KeyEvent.VK_RIGHT:
+                moverSprite(sprite2, 5, 0);
+                break;
+            case KeyEvent.VK_NUMPAD1:
+                realizarAtaque(sprite2, false);
+                break;
+            case KeyEvent.VK_NUMPAD2:
+                realizarAtaque(sprite2, true);
+                break;
             default:
                 return;
         }
@@ -224,27 +419,53 @@ class Game {
         }
     }
 
-    private void atacar(Personaje atacante, Personaje objetivo, boolean especial) {
-        if (objetivo == null || atacante == null) {
+    private void realizarAtaque(SpritePersonaje atacante, boolean especial) {
+        if (atacante == null || atacante.getPersonaje() == null || atacante.getPersonaje().getHp() <= 0) {
             return;
         }
-        if (objetivo.getHp() <= 0) {
-            mensaje = objetivo.getNombre() + " ya está derrotado.";
+
+        boolean bajo = atacante.getPersonaje().getHp() < atacante.getPersonaje().getMaxHp() / 2;
+        if (bajo) {
+            atacante.getPersonaje().setEstadoAccion(Personaje.EstadoAccion.LOW_ATK);
+        } else {
+            atacante.getPersonaje().setEstadoAccion(Personaje.EstadoAccion.ATK);
+        }
+
+        int rango = especial ? 50 : 40;
+        Rectangle ataqueRect = atacante.getAttackBox(rango);
+        BufferedImage[] efecto = atacante.getPersonaje() instanceof Mago ? magicVfx : meleeVfx;
+        panel.setAttackEffect(ataqueRect, efecto, atacante.getDireccion());
+        atacanteActivo = atacante;
+        ataqueTicks = efecto != null ? efecto.length * 4 : 12;
+
+        boolean impacto = false;
+        for (SpritePersonaje objetivo : panel.getPersonajes()) {
+            if (objetivo == atacante) {
+                continue;
+            }
+            if (objetivo.getPersonaje().getHp() <= 0) {
+                continue;
+            }
+            if (ataqueRect.intersects(objetivo.getCollisionBox())) {
+                impacto = true;
+                int daño = calcularDaño(atacante.getPersonaje());
+                if (especial) {
+                    daño += 5;
+                }
+                int hpAntes = objetivo.getPersonaje().getHp();
+                objetivo.getPersonaje().setHp(Math.max(0, hpAntes - daño));
+                mensaje = atacante.getPersonaje().getNombre() + (especial ? " usa ataque fuerte " : " ataca ") + objetivo.getPersonaje().getNombre() + " y causa " + daño + " puntos.";
+                if (objetivo.getPersonaje().getHp() <= 0) {
+                    mensaje += " " + objetivo.getPersonaje().getNombre() + " ha sido derrotado.";
+                }
+                panel.setMensaje(mensaje);
+            }
+        }
+
+        if (!impacto) {
+            mensaje = atacante.getPersonaje().getNombre() + " ataca al aire.";
             panel.setMensaje(mensaje);
-            return;
         }
-        int daño = calcularDaño(atacante);
-        if (especial) {
-            daño += 5;
-        }
-        int hpAntes = objetivo.getHp();
-        objetivo.setHp(Math.max(0, hpAntes - daño));
-        mensaje = atacante.getNombre() + (especial ? " usa ataque fuerte " : " ataca ") + objetivo.getNombre() + " y causa " + daño + " puntos.";
-        if (objetivo.getHp() <= 0) {
-            objetivo.setEstado(0);
-            mensaje += " " + objetivo.getNombre() + " ha sido derrotado.";
-        }
-        panel.setMensaje(mensaje);
     }
 
     private int calcularDaño(Personaje atacante) {
